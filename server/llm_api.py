@@ -36,6 +36,8 @@ WINDOW_ORDER = ["5h", "weekly", "monthly", "booster", "mcp_monthly"]
 
 WEATHER_TTL = 300
 WEATHER_CACHE: dict[tuple[float, float], dict] = {}
+AIR_TTL = 1800
+AIR_CACHE: dict[tuple[float, float], dict] = {}
 WEATHER_CODES = {
     0: "晴",
     1: "晴间多云",
@@ -79,8 +81,133 @@ def rounded(value, digits: int = 1) -> float:
         return 0.0
 
 
+def clamp(value: float, low: float = 0.0, high: float = 100.0) -> float:
+    return max(low, min(high, value))
+
+
+def temp_score(temp: float) -> float:
+    """Thermal comfort score: ideal range is 10-20 C."""
+    if 10.0 <= temp <= 20.0:
+        return 100.0
+    if temp < 10.0:
+        if temp >= 0.0:
+            return 100.0 - 3.0 * (10.0 - temp)
+        return max(0.0, 70.0 - 4.0 * (-temp))
+    if temp <= 28.0:
+        return 100.0 - 3.0 * (temp - 20.0)
+    if temp <= 35.0:
+        return 76.0 - 5.0 * (temp - 28.0)
+    if temp < 40.0:
+        return 41.0 - 8.0 * (temp - 35.0)
+    return 0.0
+
+
+def wind_score(wind: float) -> float:
+    """Mechanical wind penalty; wind is in km/h."""
+    if wind <= 10.0:
+        return 100.0
+    if wind <= 20.0:
+        return 100.0 - 2.0 * (wind - 10.0)
+    if wind <= 30.0:
+        return 80.0 - 3.0 * (wind - 20.0)
+    if wind <= 40.0:
+        return 50.0 - 4.0 * (wind - 30.0)
+    return 0.0
+
+
+def haze_score(pm25: float) -> float:
+    """PM2.5 penalty on a 0-100 scale."""
+    if pm25 <= 15.0:
+        return 100.0
+    if pm25 <= 35.0:
+        return 100.0 - (pm25 - 15.0)
+    if pm25 <= 75.0:
+        return 80.0 - 0.75 * (pm25 - 35.0)
+    if pm25 <= 115.0:
+        return 50.0 - 0.625 * (pm25 - 75.0)
+    if pm25 <= 150.0:
+        return 25.0 - 0.6 * (pm25 - 115.0)
+    return 0.0
+
+
+def running_index(temp: float, wind: float, pm25: float) -> tuple[int, str]:
+    """Outdoor running index (RQI), 0-100 with safety caps.
+
+    Temperature is dry-bulb air temperature so that wind is not counted
+    twice. Haze uses measured PM2.5 instead of a boolean smoke flag.
+    """
+    if pm25 < 0.0:
+        return -1, "未知"
+    score = (0.50 * temp_score(temp) +
+             0.20 * wind_score(wind) +
+             0.30 * haze_score(pm25))
+    if pm25 >= 250.0:
+        score = 0.0
+    elif pm25 >= 150.0:
+        score = min(score, 25.0)
+    elif pm25 >= 115.0:
+        score = min(score, 40.0)
+    elif pm25 >= 75.0:
+        score = min(score, 70.0)
+    if temp >= 35.0 or temp <= -10.0:
+        score = min(score, 35.0)
+    if wind >= 40.0:
+        score = min(score, 30.0)
+    score = int(round(clamp(score)))
+    if score >= 85:
+        level = "极佳"
+    elif score >= 70:
+        level = "适宜"
+    elif score >= 55:
+        level = "一般"
+    elif score >= 40:
+        level = "较差"
+    else:
+        level = "不宜"
+    return score, level
+
+
+def collect_air_quality(lat: float, lon: float) -> dict:
+    """Fetch current PM2.5/AQI, cached for 30 minutes.
+
+    Air quality failure must not break the weather request: it returns
+    pm2_5=-1 so the running index becomes unknown while the forecast still
+    renders normally.
+    """
+    key = (round(lat, 2), round(lon, 2))
+    now = time.time()
+    cached = AIR_CACHE.get(key)
+    if cached and now - cached["ts"] < AIR_TTL:
+        return dict(cached["data"])
+
+    params = urllib.parse.urlencode({
+        "latitude": f"{lat:.4f}",
+        "longitude": f"{lon:.4f}",
+        "current": "pm2_5,pm10,us_aqi",
+        "timezone": "auto",
+    })
+    url = "https://air-quality-api.open-meteo.com/v1/air-quality?" + params
+    req = urllib.request.Request(url, headers={"User-Agent": "esp32-ui-weather/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=3) as r:
+            doc = json.load(r)
+        current = doc.get("current") or {}
+        pm = current.get("pm2_5")
+        if pm is None:
+            raise ValueError("pm2_5 missing")
+        data = {
+            "pm2_5": rounded(pm),
+            "pm10": rounded(current.get("pm10")),
+            "us_aqi": int(round(float(current.get("us_aqi") or 0))),
+        }
+        AIR_CACHE[key] = {"ts": now, "data": data}
+        return data
+    except Exception:
+        return {"pm2_5": -1.0, "pm10": -1.0, "us_aqi": -1}
+
+
 def collect_weather(lat: float, lon: float) -> dict:
-    """Fetch current conditions and today's range from Open-Meteo.
+    """Fetch current conditions, today's range and air quality from Open-Meteo.
 
     Results are cached per rounded coordinate pair for a few minutes, so
     several dashboard refreshes and a city switch back do not hit the
@@ -114,6 +241,12 @@ def collect_weather(lat: float, lon: float) -> dict:
     highs = daily.get("temperature_2m_max") or []
     lows = daily.get("temperature_2m_min") or []
     code = int(current.get("weather_code") or 0)
+    air = collect_air_quality(lat, lon)
+    run_index, run_level = running_index(
+        rounded(current.get("temperature_2m")),
+        rounded(current.get("wind_speed_10m")),
+        air["pm2_5"],
+    )
     body = {
         "ok": 1,
         "ts": int(now),
@@ -129,6 +262,11 @@ def collect_weather(lat: float, lon: float) -> dict:
         "wind_dir": rounded(current.get("wind_direction_10m")),
         "high": rounded(highs[0] if highs else None),
         "low": rounded(lows[0] if lows else None),
+        "pm2_5": air["pm2_5"],
+        "pm10": air["pm10"],
+        "us_aqi": air["us_aqi"],
+        "run_index": run_index,
+        "run_level": run_level,
     }
     WEATHER_CACHE[key] = {"ts": now, "data": body}
     out = dict(body)

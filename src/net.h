@@ -60,6 +60,9 @@ typedef struct {
     float humidity;
     float wind;
     float wind_dir;
+    float pm2_5;
+    int run_index;
+    char run_level[16];
     uint32_t server_ts;
     uint32_t fetched_ms;
     char error[32];

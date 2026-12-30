@@ -786,6 +786,9 @@ static bool fetch_weather(float lat, float lon, net_weather_t *out) {
     out->humidity = doc["humidity"] | 0.0f;
     out->wind = doc["wind"] | 0.0f;
     out->wind_dir = doc["wind_dir"] | 0.0f;
+    out->pm2_5 = doc["pm2_5"] | -1.0f;
+    out->run_index = doc["run_index"] | -1;
+    net_copy(out->run_level, sizeof(out->run_level), doc["run_level"] | "未知");
     out->fetched_ms = millis();
     out->error[0] = '\0';
     return true;
@@ -843,8 +846,9 @@ static void weather_task(void *arg) {
         portEXIT_CRITICAL(&s_weather_mux);
 
         if (ok) {
-            Serial.printf("[weather] fetched code=%d temp=%.1f high=%.1f low=%.1f\n",
-                          next.code, next.temperature, next.high, next.low);
+            Serial.printf("[weather] fetched code=%d temp=%.1f high=%.1f low=%.1f pm25=%.1f run=%d %s\n",
+                          next.code, next.temperature, next.high, next.low,
+                          next.pm2_5, next.run_index, next.run_level);
         } else {
             Serial.printf("[weather] fetch failed: %s\n",
                           next.error[0] ? next.error : "unknown");

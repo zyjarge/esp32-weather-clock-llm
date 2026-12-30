@@ -212,9 +212,9 @@ static void serialCommand(char *line)
     } else if (!strcmp(line, "wstatus")) {
         net_weather_t w;
         net_weather_copy(&w);
-        Serial.printf("[cmd] weather valid=%d code=%d temp=%.1f high=%.1f low=%.1f hum=%.0f err=%s\n",
+        Serial.printf("[cmd] weather valid=%d code=%d temp=%.1f high=%.1f low=%.1f hum=%.0f pm25=%.1f run=%d %s err=%s\n",
                       (int)w.valid, w.code, w.temperature, w.high, w.low,
-                      w.humidity, w.error);
+                      w.humidity, w.pm2_5, w.run_index, w.run_level, w.error);
     } else if (!strcmp(line, "forget")) {
         net_wifi_forget();
         Serial.println("[cmd] forgot saved network");

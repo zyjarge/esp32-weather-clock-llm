@@ -251,7 +251,7 @@ typedef struct {
     lv_obj_t *ltop[6], *lbot[6], *ltl[6], *lbl[6];
     lv_obj_t *shade_t[6], *shade_b[6];
     lv_obj_t *date, *icon, *weather, *wcond, *temp, *unit;
-    lv_obj_t *wdetail, *wdetail2, *wdetail3;
+    lv_obj_t *wrun, *wdetail, *wdetail2, *wdetail3;
     lv_obj_t *panel, *banner, *accent, *footer;
     const lv_img_dsc_t *icon_src;
     int weather_kind;
@@ -403,6 +403,15 @@ static void clock_layout_temp(bool valid)
     lv_obj_set_pos(s_clock.unit, x + (int)tw + 2, big ? 50 : 48);
 }
 
+static uint32_t clock_run_color(int index)
+{
+    if (index >= 85) return 0x8EF0B0;
+    if (index >= 70) return 0x9FD8FF;
+    if (index >= 55) return 0xFFD166;
+    if (index >= 40) return 0xFF9F43;
+    return 0xFF6B6B;
+}
+
 static void build_clock(void)
 {
     memset(&s_clock, 0, sizeof(s_clock));
@@ -483,6 +492,7 @@ static void build_clock(void)
 
     s_clock.temp = mk_label(s_clock.panel, "--", &font_digits48, 62, 40, 128, C_FG, LV_TEXT_ALIGN_LEFT);
     s_clock.unit = mk_label(s_clock.panel, "°C", &font_ui24, 142, 48, 32, 0x9FD8FF, LV_TEXT_ALIGN_LEFT);
+    s_clock.wrun = mk_label(s_clock.panel, "跑步指数 --", &font_ui16, 12, 6, 172, 0xC8D9E8, LV_TEXT_ALIGN_LEFT);
     s_clock.weather = mk_label(s_clock.panel, ui_get_city_name(), &font_ui24, 192, 2, 104, C_FG, LV_TEXT_ALIGN_LEFT);
     s_clock.wcond = mk_label(s_clock.panel, "天气 --", &font_ui24, 192, 27, 104, 0x9FD8FF, LV_TEXT_ALIGN_LEFT);
     s_clock.wdetail = mk_label(s_clock.panel, "高 --  低 --", &font_ui16, 192, 55, 104, 0xDCE9F5, LV_TEXT_ALIGN_LEFT);
@@ -596,10 +606,20 @@ static void clock_update_weather(void)
         label_set(s_clock.wdetail3, b);
         snprintf(b, sizeof(b), "%.0f", w.temperature);
         label_set(s_clock.temp, b);
+        if (w.run_index >= 0) {
+            snprintf(b, sizeof(b), "跑步指数 %d %s", w.run_index, w.run_level);
+            label_set(s_clock.wrun, b);
+            lv_obj_set_style_text_color(s_clock.wrun, lv_color_hex(clock_run_color(w.run_index)), 0);
+        } else {
+            label_set(s_clock.wrun, "跑步指数 --");
+            lv_obj_set_style_text_color(s_clock.wrun, lv_color_hex(0xC8D9E8), 0);
+        }
         icon = weather_icon_get(w.code, w.text);
     } else {
         label_set(s_clock.weather, ui_get_city_name());
         label_set(s_clock.wcond, "天气 --");
+        label_set(s_clock.wrun, "跑步指数 --");
+        lv_obj_set_style_text_color(s_clock.wrun, lv_color_hex(0xC8D9E8), 0);
         label_set(s_clock.wdetail, "高 --  低 --");
         label_set(s_clock.wdetail2, "湿度 --");
         label_set(s_clock.wdetail3, "风向 --");
