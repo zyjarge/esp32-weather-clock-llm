@@ -23,13 +23,14 @@ PROM = os.environ.get("PROM_URL", "http://127.0.0.1:9090")
 TOKEN = os.environ.get("API_TOKEN", "")
 PORT = int(os.environ.get("PORT", "18080"))
 
-PROVIDER_ORDER = ["minimaxi", "kimi_code", "glm_max", "glm_pro", "opencode_go"]
+PROVIDER_ORDER = ["minimaxi", "kimi_code", "glm_max", "glm_pro", "opencode_go", "chatgpt"]
 PROVIDER_NAMES = {
     "minimaxi": "Minimax",
     "kimi_code": "Kimi Code",
     "glm_max": "GLM Max",
     "glm_pro": "GLM Pro",
     "opencode_go": "OpenCode Go",
+    "chatgpt": "ChatGPT",
 }
 WINDOW_ORDER = ["5h", "weekly", "monthly", "booster", "mcp_monthly"]
 

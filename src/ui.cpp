@@ -682,6 +682,7 @@ static const char *short_name(const char *id)
     if (strcmp(id, "minimaxi") == 0) return "MINI";
     if (strcmp(id, "kimi_code") == 0) return "KIMI";
     if (strcmp(id, "glm_max") == 0) return "GLM";
+    if (strcmp(id, "chatgpt") == 0) return "GPT";
     return "LLM";
 }
 
@@ -703,9 +704,9 @@ static bool provider_active(const llm_provider_t *p)
 typedef struct {
     llm_snapshot_t snap;
     int sel;
-    int active[3];
+    int active[4];
     int nactive;
-    lv_obj_t *title, *status, *tab[3], *underline, *msg;
+    lv_obj_t *title, *status, *tab[4], *underline, *msg;
     lv_obj_t *arc[3];
     lv_obj_t *dot[3], *legl[3], *legp[3], *legr[3];
     lv_obj_t *center, *extra;
@@ -725,9 +726,9 @@ static void llm_show(lv_obj_t *o, bool show)
 
 static void llm_apply_active(void)
 {
-    /* providers are capped to the 3 tabs shown by the original UI */
+    /* Four tabs: MINI, KIMI, GLM and GPT (the current active set). */
     s_llm.nactive = 0;
-    for (int i = 0; i < s_llm.snap.nprov && s_llm.nactive < 3; i++) {
+    for (int i = 0; i < s_llm.snap.nprov && s_llm.nactive < 4; i++) {
         if (provider_active(&s_llm.snap.prov[i])) {
             s_llm.active[s_llm.nactive++] = i;
         }
@@ -737,7 +738,7 @@ static void llm_apply_active(void)
 
 static void llm_update_tabs(void)
 {
-    for (int t = 0; t < 3; t++) {
+    for (int t = 0; t < 4; t++) {
         if (!s_llm.tab[t]) continue;
         if (t < s_llm.nactive) {
             const llm_provider_t *q = &s_llm.snap.prov[s_llm.active[t]];
@@ -935,7 +936,7 @@ static void build_llm(void)
     lv_obj_t *scr = lv_scr_act();
     s_llm.title = mk_label(scr, "LLM 用量", &font_ui24, 8, 6, 160, C_FG, LV_TEXT_ALIGN_LEFT);
     s_llm.status = mk_label(scr, "", &font_ui16, 190, 10, 122, C_MUTED, LV_TEXT_ALIGN_RIGHT);
-    for (int t = 0; t < 3; t++) {
+    for (int t = 0; t < 4; t++) {
         s_llm.tab[t] = mk_label(scr, "", &font_ui24, 8 + t * 76, 40, 70, 0x777777, LV_TEXT_ALIGN_LEFT);
     }
     s_llm.underline = mk_obj(scr, 8, 70, 60, 2, C_FG, false);

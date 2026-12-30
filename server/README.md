@@ -26,7 +26,7 @@ python3 llm_api.py
 Endpoints:
 
 - `GET /health` — unauthenticated readiness check.
-- `GET /api/llm?token=...` — provider quota snapshot from Prometheus `llm_*` metrics.
+- `GET /api/llm?token=...` — provider quota snapshot from Prometheus `llm_*` metrics, including ChatGPT (`provider="chatgpt"`).
 - `GET /api/weather?token=...&lat=...&lon=...` — current weather and daily high/low from Open-Meteo. Weather requests are cached for 5 minutes.
 
 Both API endpoints return small JSON objects; HTTP errors also return JSON with
