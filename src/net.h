@@ -61,6 +61,8 @@ typedef struct {
     float wind;
     float wind_dir;
     float pm2_5;
+    int aqi;
+    char aqi_level[16];
     int run_index;
     char run_level[16];
     uint32_t server_ts;

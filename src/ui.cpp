@@ -251,10 +251,12 @@ typedef struct {
     lv_obj_t *ltop[6], *lbot[6], *ltl[6], *lbl[6];
     lv_obj_t *shade_t[6], *shade_b[6];
     lv_obj_t *date, *icon, *weather, *wcond, *temp, *unit;
-    lv_obj_t *wrun, *wdetail, *wdetail2, *wdetail3;
+    lv_obj_t *wrun, *wdetail, *wdetail2, *wdetail3, *wpm, *waqi;
+    lv_obj_t *aqi_pill, *run_pill, *divider;
     lv_obj_t *panel, *banner, *accent, *footer;
     const lv_img_dsc_t *icon_src;
     int weather_kind;
+    uint32_t aqi_col, run_col;
     uint32_t weather_next_ms;
     char cur[6];
     char pending[6];
@@ -378,6 +380,7 @@ static void clock_apply_theme(int kind)
         lv_obj_set_style_bg_grad_dir(s_clock.footer, LV_GRAD_DIR_HOR, 0);
     }
     if (s_clock.icon) lv_obj_set_style_img_recolor(s_clock.icon, lv_color_hex(t->accent), 0);
+    if (s_clock.divider) lv_obj_set_style_bg_color(s_clock.divider, lv_color_hex(t->accent), 0);
     if (s_clock.wcond) lv_obj_set_style_text_color(s_clock.wcond, lv_color_hex(t->accent), 0);
     if (s_clock.unit) lv_obj_set_style_text_color(s_clock.unit, lv_color_hex(t->accent), 0);
     /* Tint the page background toward the current weather palette. */
@@ -392,24 +395,53 @@ static void clock_layout_temp(bool valid)
     const char *tt = lv_label_get_text(s_clock.temp);
     if (!tt) tt = "";
     int n = (int)strlen(tt);
-    bool big = valid && n <= 2;
+    /* Single positive digits get the large 88px face; negative and 2-digit
+     * values use 48px so they never crowd the AQI/wind column. */
+    bool big = valid && n == 1 && tt[0] >= '0' && tt[0] <= '9';
     const lv_font_t *f = big ? &font_digits88 : &font_digits48;
-    int x = big ? 60 : 62;
-    int y = big ? 28 : 40;
+    const lv_font_t *uf = big ? &font_ui24 : &font_ui16;
+    int x = big ? 60 : 58;
+    int y = big ? 0 : 16;
     lv_obj_set_style_text_font(s_clock.temp, f, 0);
+    lv_obj_set_style_text_font(s_clock.unit, uf, 0);
     lv_obj_set_pos(s_clock.temp, x, y);
-    lv_obj_set_width(s_clock.temp, 128);
+    lv_obj_set_width(s_clock.temp, 120);
     lv_coord_t tw = lv_txt_get_width(tt, (uint32_t)n, f, 0, LV_TEXT_FLAG_NONE);
-    lv_obj_set_pos(s_clock.unit, x + (int)tw + 2, big ? 50 : 48);
+    int ux = x + (int)tw + (big ? -3 : 0);
+    lv_obj_set_pos(s_clock.unit, ux, big ? 10 : 21);
 }
 
 static uint32_t clock_run_color(int index)
 {
+    if (index < 0) return 0xA0B4C8;
     if (index >= 85) return 0x8EF0B0;
     if (index >= 70) return 0x9FD8FF;
     if (index >= 55) return 0xFFD166;
     if (index >= 40) return 0xFF9F43;
     return 0xFF6B6B;
+}
+
+static uint32_t clock_aqi_color(int aqi)
+{
+    if (aqi < 0) return 0xA0B4C8;
+    if (aqi <= 50) return 0x5CE68A;      /* 优 */
+    if (aqi <= 100) return 0xF6D54A;     /* 良 */
+    if (aqi <= 150) return 0xFF9E40;     /* 轻度污染 */
+    if (aqi <= 200) return 0xFF6666;     /* 中度污染 */
+    if (aqi <= 300) return 0xC58BFF;     /* 重度污染 */
+    return 0xFF4D88;                     /* 严重污染 */
+}
+
+static void clock_style_pill(lv_obj_t *pill, lv_obj_t *label, uint32_t col)
+{
+    if (!pill || !label) return;
+    lv_obj_set_style_bg_color(pill, lv_color_hex(col), 0);
+    lv_obj_set_style_bg_opa(pill, 60, 0);
+    lv_obj_set_style_border_color(pill, lv_color_hex(col), 0);
+    lv_obj_set_style_border_width(pill, 1, 0);
+    lv_obj_set_style_border_opa(pill, 180, 0);
+    lv_obj_set_style_radius(pill, 6, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(col), 0);
 }
 
 static void build_clock(void)
@@ -420,15 +452,16 @@ static void build_clock(void)
     lv_obj_set_style_bg_grad_color(scr, lv_color_hex(0x0B1A2C), 0);
     lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_VER, 0);
 
-    s_clock.banner = mk_obj(scr, 0, 0, W, 34, 0x0D2B4A, false);
+    s_clock.banner = mk_obj(scr, 0, 0, W, 30, 0x0D2B4A, false);
     lv_obj_set_style_bg_grad_color(s_clock.banner, lv_color_hex(0x17629E), 0);
     lv_obj_set_style_bg_grad_dir(s_clock.banner, LV_GRAD_DIR_HOR, 0);
-    s_clock.accent = mk_obj(scr, 0, 34, W, 2, 0x33D1F2, false);
-    s_clock.date = mk_label(scr, "等待网络时间", &font_ui24, 8, 3, 304, C_FG, LV_TEXT_ALIGN_CENTER);
+    s_clock.accent = mk_obj(scr, 0, 30, W, 2, 0x33D1F2, false);
+    s_clock.weather = mk_label(scr, ui_get_city_name(), &font_ui24, 14, 3, 110, C_FG, LV_TEXT_ALIGN_LEFT);
+    s_clock.date = mk_label(scr, "等待网络时间", &font_ui24, 124, 3, 182, C_FG, LV_TEXT_ALIGN_RIGHT);
 
     int xs[6] = { 5, 53, 113, 161, 221, 269 };
     for (int i = 0; i < 6; i++) {
-        lv_obj_t *card = mk_obj(scr, xs[i], 38, CLOCK_CARD_W, CLOCK_CARD_H, CLOCK_FACE_COLOR, false);
+        lv_obj_t *card = mk_obj(scr, xs[i], 36, CLOCK_CARD_W, CLOCK_CARD_H, CLOCK_FACE_COLOR, false);
         lv_obj_set_style_radius(card, 8, 0);
         lv_obj_set_style_border_width(card, 1, 0);
         lv_obj_set_style_border_color(card, lv_color_hex(0x2B4A68), 0);
@@ -470,10 +503,10 @@ static void build_clock(void)
         lv_obj_t *hinge = mk_obj(card, 0, CLOCK_HALF - 1, CLOCK_CARD_W, 2, 0x0B1F33, false);
         (void)hinge;
     }
-    mk_label(scr, ":", &font_digits48, 100, 54, 12, 0x63DFFF, LV_TEXT_ALIGN_CENTER);
-    mk_label(scr, ":", &font_digits48, 208, 54, 12, 0x63DFFF, LV_TEXT_ALIGN_CENTER);
+    mk_label(scr, ":", &font_digits48, 100, 52, 12, 0x63DFFF, LV_TEXT_ALIGN_CENTER);
+    mk_label(scr, ":", &font_digits48, 208, 52, 12, 0x63DFFF, LV_TEXT_ALIGN_CENTER);
 
-    s_clock.panel = mk_obj(scr, 8, 114, 304, 118, 0x1B3A5C, false);
+    s_clock.panel = mk_obj(scr, 6, 110, 308, 126, 0x1B3A5C, false);
     lv_obj_set_style_radius(s_clock.panel, 14, 0);
     lv_obj_set_style_border_width(s_clock.panel, 1, 0);
     lv_obj_set_style_border_color(s_clock.panel, lv_color_hex(0x5C8DB0), 0);
@@ -486,18 +519,31 @@ static void build_clock(void)
     s_clock.icon = lv_img_create(s_clock.panel);
     s_clock.icon_src = weather_icon_get(-1, NULL);
     lv_img_set_src(s_clock.icon, s_clock.icon_src);
-    lv_obj_set_pos(s_clock.icon, 14, 40);
+    lv_obj_set_pos(s_clock.icon, 8, 10);
     lv_obj_set_style_img_recolor(s_clock.icon, lv_color_white(), 0);
     lv_obj_set_style_img_recolor_opa(s_clock.icon, LV_OPA_COVER, 0);
 
-    s_clock.temp = mk_label(s_clock.panel, "--", &font_digits48, 62, 40, 128, C_FG, LV_TEXT_ALIGN_LEFT);
-    s_clock.unit = mk_label(s_clock.panel, "°C", &font_ui24, 142, 48, 32, 0x9FD8FF, LV_TEXT_ALIGN_LEFT);
-    s_clock.wrun = mk_label(s_clock.panel, "跑步指数 --", &font_ui16, 12, 6, 172, 0xC8D9E8, LV_TEXT_ALIGN_LEFT);
-    s_clock.weather = mk_label(s_clock.panel, ui_get_city_name(), &font_ui24, 192, 2, 104, C_FG, LV_TEXT_ALIGN_LEFT);
-    s_clock.wcond = mk_label(s_clock.panel, "天气 --", &font_ui24, 192, 27, 104, 0x9FD8FF, LV_TEXT_ALIGN_LEFT);
-    s_clock.wdetail = mk_label(s_clock.panel, "高 --  低 --", &font_ui16, 192, 55, 104, 0xDCE9F5, LV_TEXT_ALIGN_LEFT);
-    s_clock.wdetail2 = mk_label(s_clock.panel, "湿度 --", &font_ui16, 192, 78, 104, 0xC8D9E8, LV_TEXT_ALIGN_LEFT);
-    s_clock.wdetail3 = mk_label(s_clock.panel, "风向 --", &font_ui16, 192, 98, 104, 0xC8D9E8, LV_TEXT_ALIGN_LEFT);
+    s_clock.temp = mk_label(s_clock.panel, "--", &font_digits48, 58, 16, 120, C_FG, LV_TEXT_ALIGN_LEFT);
+    s_clock.unit = mk_label(s_clock.panel, "°C", &font_ui16, 132, 21, 32, 0x9FD8FF, LV_TEXT_ALIGN_LEFT);
+    s_clock.wcond = mk_label(s_clock.panel, "--", &font_ui24, 10, 72, 134, 0x9FD8FF, LV_TEXT_ALIGN_LEFT);
+    s_clock.wdetail = mk_label(s_clock.panel, "高 -- 低 --", &font_ui16, 10, 98, 134, 0xDCE9F5, LV_TEXT_ALIGN_LEFT);
+
+    s_clock.divider = mk_obj(s_clock.panel, 152, 12, 1, 102, 0x8FD3FF, false);
+    lv_obj_set_style_bg_opa(s_clock.divider, LV_OPA_20, 0);
+
+    s_clock.wdetail2 = mk_label(s_clock.panel, "湿度 --", &font_ui16, 162, 5, 142, 0xC8D9E8, LV_TEXT_ALIGN_LEFT);
+    s_clock.wdetail3 = mk_label(s_clock.panel, "风向 --", &font_ui16, 162, 25, 142, 0xC8D9E8, LV_TEXT_ALIGN_LEFT);
+    s_clock.wpm = mk_label(s_clock.panel, "PM2.5 --", &font_ui16, 162, 45, 142, 0xC8D9E8, LV_TEXT_ALIGN_LEFT);
+
+    s_clock.aqi_pill = mk_obj(s_clock.panel, 161, 64, 144, 25, 0xA0B4C8, false);
+    s_clock.waqi = mk_label(s_clock.aqi_pill, "AQI --", &font_ui16, 6, 4, 132, 0xA0B4C8, LV_TEXT_ALIGN_LEFT);
+    s_clock.run_pill = mk_obj(s_clock.panel, 161, 95, 144, 25, 0xA0B4C8, false);
+    s_clock.wrun = mk_label(s_clock.run_pill, "跑步指数 --", &font_ui16, 5, 4, 135, 0xA0B4C8, LV_TEXT_ALIGN_LEFT);
+
+    s_clock.aqi_col = 0xA0B4C8;
+    s_clock.run_col = 0xA0B4C8;
+    clock_style_pill(s_clock.aqi_pill, s_clock.waqi, s_clock.aqi_col);
+    clock_style_pill(s_clock.run_pill, s_clock.wrun, s_clock.run_col);
 
     s_clock.footer = mk_obj(scr, 0, 236, W, 4, 0x0B1A2C, false);
     s_clock.weather_kind = -1;
@@ -595,10 +641,10 @@ static void clock_update_weather(void)
         s_clock.weather_kind = kind;
         clock_apply_theme(kind);
     }
+    label_set(s_clock.weather, ui_get_city_name());
     if (w.valid) {
-        label_set(s_clock.weather, ui_get_city_name());
         label_set(s_clock.wcond, w.text);
-        snprintf(b, sizeof(b), "高 %.0f°  低 %.0f°", w.high, w.low);
+        snprintf(b, sizeof(b), "高 %.0f° 低 %.0f°", w.high, w.low);
         label_set(s_clock.wdetail, b);
         snprintf(b, sizeof(b), "湿度 %.0f%%", w.humidity);
         label_set(s_clock.wdetail2, b);
@@ -606,24 +652,46 @@ static void clock_update_weather(void)
         label_set(s_clock.wdetail3, b);
         snprintf(b, sizeof(b), "%.0f", w.temperature);
         label_set(s_clock.temp, b);
-        if (w.run_index >= 0) {
-            snprintf(b, sizeof(b), "跑步指数 %d %s", w.run_index, w.run_level);
-            label_set(s_clock.wrun, b);
-            lv_obj_set_style_text_color(s_clock.wrun, lv_color_hex(clock_run_color(w.run_index)), 0);
-        } else {
-            label_set(s_clock.wrun, "跑步指数 --");
-            lv_obj_set_style_text_color(s_clock.wrun, lv_color_hex(0xC8D9E8), 0);
+
+        uint32_t ac = clock_aqi_color(w.aqi);
+        if (w.pm2_5 >= 0) snprintf(b, sizeof(b), "PM2.5 %.0f", w.pm2_5);
+        else snprintf(b, sizeof(b), "PM2.5 --");
+        label_set(s_clock.wpm, b);
+        if (ac != s_clock.aqi_col) {
+            s_clock.aqi_col = ac;
+            clock_style_pill(s_clock.aqi_pill, s_clock.waqi, ac);
         }
+        if (w.aqi >= 0) snprintf(b, sizeof(b), "AQI %d %s", w.aqi, w.aqi_level);
+        else snprintf(b, sizeof(b), "AQI --");
+        label_set(s_clock.waqi, b);
+
+        uint32_t rc = clock_run_color(w.run_index);
+        if (rc != s_clock.run_col) {
+            s_clock.run_col = rc;
+            clock_style_pill(s_clock.run_pill, s_clock.wrun, rc);
+        }
+        if (w.run_index >= 0) snprintf(b, sizeof(b), "跑步指数 %d %s", w.run_index, w.run_level);
+        else snprintf(b, sizeof(b), "跑步指数 --");
+        label_set(s_clock.wrun, b);
+
         icon = weather_icon_get(w.code, w.text);
     } else {
-        label_set(s_clock.weather, ui_get_city_name());
-        label_set(s_clock.wcond, "天气 --");
-        label_set(s_clock.wrun, "跑步指数 --");
-        lv_obj_set_style_text_color(s_clock.wrun, lv_color_hex(0xC8D9E8), 0);
-        label_set(s_clock.wdetail, "高 --  低 --");
+        label_set(s_clock.wcond, "--");
+        label_set(s_clock.wdetail, "高 -- 低 --");
         label_set(s_clock.wdetail2, "湿度 --");
         label_set(s_clock.wdetail3, "风向 --");
+        label_set(s_clock.wpm, "PM2.5 --");
+        label_set(s_clock.waqi, "AQI --");
+        label_set(s_clock.wrun, "跑步指数 --");
         label_set(s_clock.temp, "--");
+        if (s_clock.aqi_col != 0xA0B4C8) {
+            s_clock.aqi_col = 0xA0B4C8;
+            clock_style_pill(s_clock.aqi_pill, s_clock.waqi, 0xA0B4C8);
+        }
+        if (s_clock.run_col != 0xA0B4C8) {
+            s_clock.run_col = 0xA0B4C8;
+            clock_style_pill(s_clock.run_pill, s_clock.wrun, 0xA0B4C8);
+        }
     }
     clock_layout_temp(w.valid);
     if (s_clock.icon && s_clock.icon_src != icon) {

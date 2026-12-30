@@ -27,7 +27,7 @@ Endpoints:
 
 - `GET /health` — unauthenticated readiness check.
 - `GET /api/llm?token=...` — provider quota snapshot from Prometheus `llm_*` metrics, including ChatGPT (`provider="chatgpt"`).
-- `GET /api/weather?token=...&lat=...&lon=...` — current weather, daily high/low and running index from Open-Meteo. The response includes `pm2_5`, `pm10`, `us_aqi`, `run_index` and `run_level`. Weather is cached for 5 minutes and air quality for 30 minutes; if the air-quality request fails, `pm2_5=-1` and the running index is unknown while the weather response remains available.
+- `GET /api/weather?token=...&lat=...&lon=...` — current weather, daily high/low, air quality and running index from Open-Meteo. The response includes `pm2_5`, `pm10`, `us_aqi`, `aqi`/`aqi_level` (China HJ 633 AQI computed from PM2.5 and PM10 IAQI) and `run_index`/`run_level`. Weather is cached for 5 minutes and air quality for 30 minutes; if the air-quality request fails, `pm2_5=-1` and `aqi=-1` while the weather response remains available.
 
 Both API endpoints return small JSON objects; HTTP errors also return JSON with
 an `ok` field.

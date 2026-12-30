@@ -167,6 +167,48 @@ def running_index(temp: float, wind: float, pm25: float) -> tuple[int, str]:
     return score, level
 
 
+PM25_BP = [
+    (0.0, 0), (35.0, 50), (75.0, 100), (115.0, 150),
+    (150.0, 200), (250.0, 300), (350.0, 400), (500.0, 500),
+]
+PM10_BP = [
+    (0.0, 0), (50.0, 50), (150.0, 100), (250.0, 150),
+    (350.0, 200), (420.0, 300), (500.0, 400), (600.0, 500),
+]
+
+
+def iaqi_piecewise(value: float, bps: list) -> int:
+    """China HJ 633 IAQI from 24h concentration breakpoints."""
+    for (c_lo, i_lo), (c_hi, i_hi) in zip(bps, bps[1:]):
+        if value <= c_hi:
+            if value < c_lo:
+                return i_lo
+            return int(round((i_hi - i_lo) * (value - c_lo) / (c_hi - c_lo) + i_lo))
+    return 500
+
+
+def aqi_info(pm25: float, pm10: float) -> tuple[int, str]:
+    """China national AQI (HJ 633) and level; (-1, '未知') when PM2.5 is unavailable."""
+    if pm25 < 0.0:
+        return -1, "未知"
+    idx = iaqi_piecewise(pm25, PM25_BP)
+    if pm10 >= 0.0:
+        idx = max(idx, iaqi_piecewise(pm10, PM10_BP))
+    if idx <= 50:
+        level = "优"
+    elif idx <= 100:
+        level = "良"
+    elif idx <= 150:
+        level = "轻度污染"
+    elif idx <= 200:
+        level = "中度污染"
+    elif idx <= 300:
+        level = "重度污染"
+    else:
+        level = "严重污染"
+    return idx, level
+
+
 def collect_air_quality(lat: float, lon: float) -> dict:
     """Fetch current PM2.5/AQI, cached for 30 minutes.
 
@@ -242,6 +284,7 @@ def collect_weather(lat: float, lon: float) -> dict:
     lows = daily.get("temperature_2m_min") or []
     code = int(current.get("weather_code") or 0)
     air = collect_air_quality(lat, lon)
+    aqi, aqi_level = aqi_info(air["pm2_5"], air["pm10"])
     run_index, run_level = running_index(
         rounded(current.get("temperature_2m")),
         rounded(current.get("wind_speed_10m")),
@@ -265,6 +308,8 @@ def collect_weather(lat: float, lon: float) -> dict:
         "pm2_5": air["pm2_5"],
         "pm10": air["pm10"],
         "us_aqi": air["us_aqi"],
+        "aqi": aqi,
+        "aqi_level": aqi_level,
         "run_index": run_index,
         "run_level": run_level,
     }
