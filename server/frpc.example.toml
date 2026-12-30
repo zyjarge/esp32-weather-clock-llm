@@ -1,0 +1,21 @@
+# Example frpc (v0.62+) client configuration.
+# Copy to a private location, replace every placeholder, and run it as a
+# service on the machine that can reach Prometheus and the API on localhost.
+#
+# The matching frps server needs an HTTP vhost with the same custom domain.
+# The ESP32 connects to the public relay IP and sends Host: <customDomain>.
+
+serverAddr = "relay.example.com"
+serverPort = 5443
+
+loginFailExit = false
+
+auth.method = "token"
+auth.token = "replace-with-your-frpc-token"
+
+[[proxies]]
+name = "llm-esp-http"
+type = "http"
+localIP = "127.0.0.1"
+localPort = 18080
+customDomains = ["llm.example.com"]

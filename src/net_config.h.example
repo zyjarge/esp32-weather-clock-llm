@@ -1,0 +1,13 @@
+#pragma once
+
+/*
+ * Copy this file to src/net_config.h and fill in your relay details.
+ * src/net_config.h is ignored by git so real endpoints and tokens stay local.
+ *
+ * The ESP32 talks to the read-only relay with a raw TCP connection so it can
+ * send a Host header that differs from the numeric relay address.
+ */
+#define LLM_RELAY_IP    "relay.example.com"
+#define LLM_RELAY_PORT  81
+#define LLM_RELAY_HOST  "llm.example.com"
+#define LLM_TOKEN       "replace-with-your-api-token"
